@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
 import 'package:flutter_gamepads/flutter_gamepads.dart';
+import 'package:material_ui/material_ui.dart';
 
 class SliderWithGamepadSupport extends StatelessWidget {
   final int divisions;

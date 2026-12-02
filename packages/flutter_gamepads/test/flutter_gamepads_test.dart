@@ -1,14 +1,12 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_gamepads/src/api/gamepad_activator.dart';
 import 'package:flutter_gamepads/src/gamepad_control.dart';
 import 'package:flutter_gamepads/src/gamepad_interceptor.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:gamepads/gamepads.dart';
-
 import 'package:gamepads_platform_interface/gamepads_platform_interface.dart';
 import 'package:gamepads_platform_interface/method_channel_gamepads_platform_interface.dart';
+import 'package:material_ui/material_ui.dart';
 
 final platformInterface =
     GamepadsPlatformInterface.instance

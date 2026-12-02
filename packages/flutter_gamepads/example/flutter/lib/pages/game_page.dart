@@ -1,9 +1,9 @@
 import 'dart:math';
 
 import 'package:collection/collection.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_gamepads/flutter_gamepads.dart';
 import 'package:gamepads/gamepads.dart';
+import 'package:material_ui/material_ui.dart';
 
 class GamePage extends StatelessWidget {
   const GamePage({super.key});
