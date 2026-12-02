@@ -16,7 +16,7 @@ workspace:
     - packages/gamepads_windows
 
 environment:
-  sdk: '>=3.9.0 <4.0.0'
+  sdk: '>=3.13.0 <4.0.0'
 
 dev_dependencies:
   melos: ^8.4.0
@@ -28,8 +28,8 @@ melos:
 
     bootstrap:
       environment:
-        sdk: ">=3.9.0 <4.0.0"
-        flutter: ">=3.35.0"
+        sdk: ">=3.13.0 <4.0.0"
+        flutter: ">=3.47.0"
       dev_dependencies:
         flame_lint: ^1.4.1
 

@@ -1,10 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:gamepads/gamepads.dart';
-
 import 'package:gamepads_example/share_log.dart'
     if (dart.library.js_interop) 'package:gamepads_example/share_log_web.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   runApp(const MyApp());
