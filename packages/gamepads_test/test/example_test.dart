@@ -1,9 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gamepads/gamepads.dart';
 import 'package:gamepads_test/gamepads_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 const aKey = Key('A');
 const movementKey = Key('Movement');

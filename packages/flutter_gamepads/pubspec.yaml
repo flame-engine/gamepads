@@ -8,8 +8,8 @@ repository: https://github.com/flame-engine/gamepads/tree/main/packages/flutter_
 flutter:
 
 environment:
-  sdk: ">=3.9.0 <4.0.0"
-  flutter: ">=3.35.0"
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
@@ -21,3 +21,4 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   gamepads_platform_interface: ^0.1.4
+  material_ui: ^1.12.0
