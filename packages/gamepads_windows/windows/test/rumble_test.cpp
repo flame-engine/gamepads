@@ -1,116 +1,66 @@
-#include <GameInput.h>
-#include <windows.h>
-
 #include <chrono>
 #include <condition_variable>
-#include <cstdlib>
+#include <memory>
 #include <mutex>
 
-// Substitute only the GameInput calls used by rumble.h. The production header
-// and its real deadline worker run unchanged; no physical controller is needed.
-struct TestDevice {
-  GameInputDeviceInfo info{};
+#include "../rumble.h"
+
+// A recording device: rumble.h runs unchanged, with its real deadline worker;
+// no physical controller is needed.
+struct Motors {
   std::mutex mutex;
   std::condition_variable changed;
-  GameInputRumbleParams last{};
+  double low = 0;
+  double high = 0;
   unsigned calls = 0;
-  unsigned references = 0;
 
-  const GameInputDeviceInfo* GetDeviceInfo() { return &info; }
-  void AddRef() { ++references; }
-  void Release() { --references; }
-  void SetRumbleState(const GameInputRumbleParams* params) {
-    // GameInput 3.3 can dereference a null stop parameter. Reject it even when
-    // it comes from the worker, disconnect callback, or destructor.
-    if (!params)
-      std::abort();
-    std::lock_guard<std::mutex> lock(mutex);
-    last = *params;
-    ++calls;
-    changed.notify_all();
-  }
   bool WaitForZero(unsigned minimum_calls) {
     std::unique_lock<std::mutex> lock(mutex);
     return changed.wait_for(lock, std::chrono::seconds(2), [&] {
-      return calls >= minimum_calls && last.lowFrequency == 0 &&
-             last.highFrequency == 0 && last.leftTrigger == 0 &&
-             last.rightTrigger == 0;
+      return calls >= minimum_calls && low == 0 && high == 0;
     });
   }
 };
 
-struct TestInput {
-  using Callback = void (*)(GameInputCallbackToken,
-                            void*,
-                            TestDevice*,
-                            uint64_t,
-                            GameInputDeviceStatus,
-                            GameInputDeviceStatus);
-  TestDevice device;
-  Callback callback = nullptr;
-  void* context = nullptr;
-  HRESULT RegisterDeviceCallback(TestDevice*,
-                                 GameInputKind,
-                                 GameInputDeviceStatus,
-                                 GameInputEnumerationKind,
-                                 void* owner,
-                                 Callback notify,
-                                 GameInputCallbackToken* token) {
-    context = owner;
-    callback = notify;
-    *token = 1;
-    Notify(GameInputDeviceConnected);
-    return S_OK;
+struct TestDevice {
+  std::shared_ptr<Motors> motors;
+  void Vibrate(double low, double high) {
+    std::lock_guard<std::mutex> lock(motors->mutex);
+    motors->low = low;
+    motors->high = high;
+    ++motors->calls;
+    motors->changed.notify_all();
   }
-  void Notify(GameInputDeviceStatus status) {
-    callback(1, context, &device, 0, status, GameInputDeviceNoStatus);
-  }
-  void UnregisterCallback(GameInputCallbackToken, uint64_t) {}
-  void Release() {}
 };
 
-static TestInput input;
-static HRESULT TestCreate(TestInput** result) {
-  *result = &input;
-  return S_OK;
-}
-
-#define IGameInputDevice TestDevice
-#define IGameInput TestInput
-#define GameInputCreate TestCreate
-#include "../rumble.h"
-#undef GameInputCreate
-#undef IGameInput
-#undef IGameInputDevice
-
 int main() {
-  input.device.info.supportedRumbleMotors =
-      GameInputRumbleLowFrequency | GameInputRumbleHighFrequency;
-  const std::string id(APP_LOCAL_DEVICE_ID_SIZE * 2, '0');
+  auto motors = std::make_shared<Motors>();
+  const std::string id = "gamepad";
   {
-    GamepadRumble rumble;
+    RumbleScheduler<TestDevice> rumble;
+    if (rumble.Has(id) || rumble.Set(id, 0.5, 0.5, 50))
+      return 1;  // Unknown device.
+    rumble.Add(id, TestDevice{motors});
     if (!rumble.Has(id) || !rumble.Set(id, 0.5, 0.5, 50))
-      return 1;
-    if (!input.device.WaitForZero(2))
-      return 2;  // Native expiry.
-    if (!rumble.Set(id, 0.5, 0.5, 0))
-      return 3;
-    if (!input.device.WaitForZero(3))
+      return 2;
+    if (!motors->WaitForZero(2))
+      return 3;  // Native expiry.
+    if (!rumble.Set(id, 0.5, 0.5, 0) || !motors->WaitForZero(3))
       return 4;  // Zero duration.
-    if (!rumble.Set(id, 0, 0, 30000))
-      return 5;
-    if (!input.device.WaitForZero(4))
-      return 6;  // Explicit stop.
+    if (!rumble.Set(id, 0, 0, 30000) || !motors->WaitForZero(4))
+      return 5;  // Explicit stop.
+    if (rumble.Set(id, 1.5, 0.5, 100) || rumble.Set(id, 0.5, 0.5, 30001))
+      return 6;  // Invalid parameters.
     if (!rumble.Set(id, 0.5, 0.5, 30000))
       return 7;
-    input.Notify(GameInputDeviceNoStatus);
-    if (!input.device.WaitForZero(6) || rumble.Has(id))
-      return 8;
-    input.Notify(GameInputDeviceConnected);
+    rumble.Remove(id);
+    if (!motors->WaitForZero(6) || rumble.Has(id))
+      return 8;  // Disconnection stops the device.
+    rumble.Add(id, TestDevice{motors});
     if (!rumble.Set(id, 0.5, 0.5, 30000))
       return 9;
   }
-  if (!input.device.WaitForZero(8) || input.device.references != 0)
-    return 10;
+  if (!motors->WaitForZero(8))
+    return 10;  // Destruction stops every device.
   return 0;
 }

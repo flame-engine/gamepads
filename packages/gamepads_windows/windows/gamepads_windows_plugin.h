@@ -1,7 +1,7 @@
 #ifndef FLUTTER_PLUGIN_GAMEPADS_WINDOWS_PLUGIN_H_
 #define FLUTTER_PLUGIN_GAMEPADS_WINDOWS_PLUGIN_H_
 
-#include "rumble.h"
+#include <windows.h>
 
 #include <flutter/method_channel.h>
 #include <flutter/plugin_registrar_windows.h>
@@ -28,7 +28,6 @@ class GamepadsWindowsPlugin : public flutter::Plugin {
   GamepadsWindowsPlugin& operator=(const GamepadsWindowsPlugin&) = delete;
 
  private:
-  std::unique_ptr<GamepadRumble> rumble_;
   flutter::PluginRegistrarWindows* registrar;
   static inline std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
       channel{};
@@ -37,13 +36,13 @@ class GamepadsWindowsPlugin : public flutter::Plugin {
       const flutter::MethodCall<flutter::EncodableValue>& method_call,
       std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result);
 
-  void emit_gamepad_event(GamepadData* gamepad, const Event& event);
+  void emit_gamepad_event(const GamepadData& gamepad, const Event& event);
 
   void emit_gamepad_connection_event(const std::string& id,
                                      const std::string& name,
                                      bool connected);
 
-  // GameInput callbacks and read threads are not the platform thread.
+  // The input thread is not the platform thread.
   // Channel messages are queued and sent from a message-only window owned by
   // the plugin, which works whether or not the host forwards window messages.
   void post_to_platform_thread(std::function<void()> task);

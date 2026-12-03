@@ -54,7 +54,7 @@ GamepadsWindowsPlugin::GamepadsWindowsPlugin(
     std::cerr << "Failed to create gamepads dispatch window: " << GetLastError()
               << std::endl;
   }
-  gamepads.event_emitter = [&](GamepadData* gamepad, const Event& event) {
+  gamepads.event_emitter = [&](const GamepadData& gamepad, const Event& event) {
     this->emit_gamepad_event(gamepad, event);
   };
   gamepads.connection_emitter = [&](const std::string& id,
@@ -65,9 +65,10 @@ GamepadsWindowsPlugin::GamepadsWindowsPlugin(
 }
 
 GamepadsWindowsPlugin::~GamepadsWindowsPlugin() {
+  // Stop the input thread before dropping the emitters it calls.
+  gamepads.stop();
   gamepads.event_emitter.reset();
   gamepads.connection_emitter.reset();
-  gamepads.stop();
   HWND window = nullptr;
   {
     std::lock_guard<std::mutex> lock(tasks_mutex_);
@@ -120,8 +121,6 @@ void GamepadsWindowsPlugin::HandleMethodCall(
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const auto& method = method_call.method_name();
   if (method == "rumble" || method == "hasRumble" || method == "stopRumble") {
-    if (!rumble_)
-      rumble_ = std::make_unique<GamepadRumble>();
     const auto* args =
         std::get_if<flutter::EncodableMap>(method_call.arguments());
     if (!args) {
@@ -137,9 +136,9 @@ void GamepadsWindowsPlugin::HandleMethodCall(
     const auto& id = std::get<std::string>(idIt->second);
     bool accepted = false;
     if (method == "hasRumble")
-      accepted = rumble_->Has(id);
+      accepted = gamepads.has_rumble(id);
     else if (method == "stopRumble")
-      accepted = rumble_->Set(id, 0, 0, 0);
+      accepted = gamepads.set_rumble(id, 0, 0, 0);
     else {
       const auto low = args->find(flutter::EncodableValue("lowFrequency"));
       const auto high = args->find(flutter::EncodableValue("highFrequency"));
@@ -150,7 +149,7 @@ void GamepadsWindowsPlugin::HandleMethodCall(
           std::holds_alternative<double>(low->second) &&
           std::holds_alternative<double>(high->second) &&
           std::holds_alternative<int32_t>(duration->second)) {
-        accepted = rumble_->Set(id, std::get<double>(low->second),
+        accepted = gamepads.set_rumble(id, std::get<double>(low->second),
                                 std::get<double>(high->second),
                                 std::get<int32_t>(duration->second));
       }
@@ -160,15 +159,15 @@ void GamepadsWindowsPlugin::HandleMethodCall(
   }
   if (method_call.method_name().compare("listGamepads") == 0) {
     flutter::EncodableList list;
-    for (auto gamepad : gamepads.get_gamepads()) {
+    for (const auto& gamepad : gamepads.get_gamepads()) {
       flutter::EncodableMap map;
-      map[flutter::EncodableValue("id")] = flutter::EncodableValue(gamepad->id);
+      map[flutter::EncodableValue("id")] = flutter::EncodableValue(gamepad.id);
       map[flutter::EncodableValue("name")] =
-          flutter::EncodableValue(gamepad->name);
+          flutter::EncodableValue(gamepad.name);
       map[flutter::EncodableValue("vendorId")] =
-          flutter::EncodableValue(gamepad->vendor_id);
+          flutter::EncodableValue(gamepad.vendor_id);
       map[flutter::EncodableValue("productId")] =
-          flutter::EncodableValue(gamepad->product_id);
+          flutter::EncodableValue(gamepad.product_id);
       list.push_back(flutter::EncodableValue(map));
     }
     result->Success(flutter::EncodableValue(list));
@@ -177,24 +176,23 @@ void GamepadsWindowsPlugin::HandleMethodCall(
   }
 }
 
-void GamepadsWindowsPlugin::emit_gamepad_event(GamepadData* gamepad,
+void GamepadsWindowsPlugin::emit_gamepad_event(const GamepadData& gamepad,
                                                const Event& event) {
   auto _channel = this->channel.get();
   if (_channel) {
     flutter::EncodableMap map;
     map[flutter::EncodableValue("gamepadId")] =
-        flutter::EncodableValue(gamepad->id);
+        flutter::EncodableValue(gamepad.id);
     map[flutter::EncodableValue("time")] = flutter::EncodableValue(event.time);
     map[flutter::EncodableValue("type")] = flutter::EncodableValue(event.type);
     map[flutter::EncodableValue("key")] = flutter::EncodableValue(event.key);
     map[flutter::EncodableValue("value")] =
         flutter::EncodableValue(event.value);
     map[flutter::EncodableValue("vendorId")] =
-        flutter::EncodableValue(gamepad->vendor_id);
+        flutter::EncodableValue(gamepad.vendor_id);
     map[flutter::EncodableValue("productId")] =
-        flutter::EncodableValue(gamepad->product_id);
-    // Built here (`gamepad` may be freed once its thread exits), sent from
-    // the platform thread.
+        flutter::EncodableValue(gamepad.product_id);
+    // Built here, on the input thread, and sent from the platform thread.
     post_to_platform_thread([map = std::move(map)]() {
       if (auto c = channel.get()) {
         c->InvokeMethod("onGamepadEvent",
