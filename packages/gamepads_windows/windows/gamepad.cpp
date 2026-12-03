@@ -195,8 +195,8 @@ void Gamepads::run() {
     Gamepad::GamepadAdded_revoker added;
     Gamepad::GamepadRemoved_revoker removed;
     try {
-      raw_added = RawGameController::RawGameControllerAdded(
-          winrt::auto_revoke, on_change);
+      raw_added = RawGameController::RawGameControllerAdded(winrt::auto_revoke,
+                                                            on_change);
       raw_removed = RawGameController::RawGameControllerRemoved(
           winrt::auto_revoke, on_change);
       added = Gamepad::GamepadAdded(winrt::auto_revoke, on_change);

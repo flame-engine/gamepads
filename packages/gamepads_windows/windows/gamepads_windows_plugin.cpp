@@ -150,8 +150,8 @@ void GamepadsWindowsPlugin::HandleMethodCall(
           std::holds_alternative<double>(high->second) &&
           std::holds_alternative<int32_t>(duration->second)) {
         accepted = gamepads.set_rumble(id, std::get<double>(low->second),
-                                std::get<double>(high->second),
-                                std::get<int32_t>(duration->second));
+                                       std::get<double>(high->second),
+                                       std::get<int32_t>(duration->second));
       }
     }
     result->Success(flutter::EncodableValue(accepted));
