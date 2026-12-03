@@ -4,8 +4,8 @@ import 'package:gamepads/src/mappings/platform_mapping.dart';
 
 /// Mapping for Windows gamepad events.
 ///
-/// The Windows GameInput API sends named strings for all controllers
-/// (e.g. "a", "b", "leftThumbstickX"), so a single default mapping
+/// The Windows backend (Windows.Gaming.Input) sends named strings for all
+/// controllers (e.g. "a", "b", "leftThumbstickX"), so a single default mapping
 /// works for every controller. No VID/PID lookup is needed.
 ///
 /// Button keys: "a", "b", "x", "y", "leftShoulder", "rightShoulder",
@@ -79,7 +79,7 @@ class _WindowsControllerMapping {
     required this.axes,
   });
 
-  /// Default mapping matching the GameInput API key strings.
+  /// Default mapping matching the Windows backend key strings.
   static const defaultMapping = _WindowsControllerMapping(
     buttons: {
       'a': GamepadButton.a,

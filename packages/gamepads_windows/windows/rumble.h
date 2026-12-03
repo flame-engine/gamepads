@@ -1,60 +1,63 @@
 #pragma once
 
-#include <windows.h>
-#include <GameInput.h>
 #include <chrono>
 #include <condition_variable>
-#include <iomanip>
 #include <map>
 #include <mutex>
-#include <sstream>
+#include <string>
 #include <thread>
+#include <utility>
 
-// Owns device references independently of input polling. No detached work may
-// outlive this object, and each motor command has a native expiry.
-class GamepadRumble {
+// Rumble effects of the connected gamepads, each with a native expiry.
+//
+// `Device` is a copyable handle with `void Vibrate(double low, double high)`;
+// it must not throw. Devices are added and removed by the input thread and
+// driven from the platform thread: every call to a device is made under the
+// lock. No detached work outlives this object, and every device is stopped
+// when it is removed or when this object is destroyed.
+template <typename Device>
+class RumbleScheduler {
  public:
-  GamepadRumble() {
-    if (FAILED(GameInputCreate(&input_)) || !input_)
-      return;
-    const auto hr = input_->RegisterDeviceCallback(
-        nullptr, GameInputKindGamepad, GameInputDeviceConnected,
-        GameInputBlockingEnumeration, this,
-        [](GameInputCallbackToken, void* context, IGameInputDevice* device,
-           uint64_t, GameInputDeviceStatus status, GameInputDeviceStatus) {
-          static_cast<GamepadRumble*>(context)->OnDevice(device, status);
-        },
-        &token_);
-    if (FAILED(hr)) {
-      input_->Release();
-      input_ = nullptr;
-      return;
-    }
-    worker_ = std::thread([this] { Expire(); });
-  }
+  RumbleScheduler() : worker_([this] { Expire(); }) {}
 
-  ~GamepadRumble() {
-    if (input_ && token_)
-      input_->UnregisterCallback(token_, UINT64_MAX);
+  ~RumbleScheduler() {
     {
       std::lock_guard<std::mutex> lock(mutex_);
       stopping_ = true;
     }
     changed_.notify_all();
-    if (worker_.joinable())
-      worker_.join();
-    for (auto& item : devices_) {
-      Stop(item.second.device);
-      item.second.device->Release();
+    worker_.join();
+    for (auto& item : devices_)
+      item.second.device.Vibrate(0, 0);
+  }
+
+  RumbleScheduler(const RumbleScheduler&) = delete;
+  RumbleScheduler& operator=(const RumbleScheduler&) = delete;
+
+  void Add(const std::string& id, Device device) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = devices_.find(id);
+    if (it != devices_.end()) {
+      it->second.device.Vibrate(0, 0);
+      devices_.erase(it);
     }
-    if (input_)
-      input_->Release();
+    devices_.emplace(id, Entry{std::move(device)});
+    changed_.notify_all();
+  }
+
+  void Remove(const std::string& id) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = devices_.find(id);
+    if (it == devices_.end())
+      return;
+    it->second.device.Vibrate(0, 0);
+    devices_.erase(it);
+    changed_.notify_all();
   }
 
   bool Has(const std::string& id) {
     std::lock_guard<std::mutex> lock(mutex_);
-    const auto it = devices_.find(id);
-    return it != devices_.end() && Supported(it->second.device);
+    return devices_.count(id) != 0;
   }
 
   bool Set(const std::string& id, double low, double high, int milliseconds) {
@@ -63,16 +66,14 @@ class GamepadRumble {
       return false;
     std::lock_guard<std::mutex> lock(mutex_);
     const auto it = devices_.find(id);
-    if (it == devices_.end() || !Supported(it->second.device))
+    if (it == devices_.end())
       return false;
     auto& entry = it->second;
     const bool stop = milliseconds == 0 || (low == 0 && high == 0);
-    GameInputRumbleParams params{};
-    if (!stop) {
-      params.lowFrequency = static_cast<float>(low);
-      params.highFrequency = static_cast<float>(high);
-    }
-    entry.device->SetRumbleState(&params);
+    if (stop)
+      entry.device.Vibrate(0, 0);
+    else
+      entry.device.Vibrate(low, high);
     entry.active = !stop;
     entry.until = Clock::now() + std::chrono::milliseconds(milliseconds);
     changed_.notify_all();
@@ -82,43 +83,11 @@ class GamepadRumble {
  private:
   using Clock = std::chrono::steady_clock;
   struct Entry {
-    IGameInputDevice* device;
+    Device device;
     bool active = false;
     Clock::time_point until{};
   };
-  static void Stop(IGameInputDevice* device) {
-    // Some GameInput redistributables dereference null rumble parameters.
-    // Always send an explicit zero state, including trigger motors.
-    const GameInputRumbleParams zero{};
-    device->SetRumbleState(&zero);
-  }
-  static bool Supported(IGameInputDevice* device) {
-    const auto* info = device->GetDeviceInfo();
-    return info &&
-           (info->supportedRumbleMotors &
-            (GameInputRumbleLowFrequency | GameInputRumbleHighFrequency)) != 0;
-  }
-  void OnDevice(IGameInputDevice* device, GameInputDeviceStatus status) {
-    const auto* info = device->GetDeviceInfo();
-    if (!info)
-      return;
-    std::ostringstream id;
-    id << std::hex << std::setfill('0');
-    for (const auto byte : info->deviceId.value)
-      id << std::setw(2) << static_cast<int>(byte);
-    std::lock_guard<std::mutex> lock(mutex_);
-    auto it = devices_.find(id.str());
-    if (it != devices_.end()) {
-      Stop(it->second.device);
-      it->second.device->Release();
-      devices_.erase(it);
-    }
-    if (status & GameInputDeviceConnected) {
-      device->AddRef();
-      devices_.emplace(id.str(), Entry{device});
-    }
-    changed_.notify_all();
-  }
+
   void Expire() {
     std::unique_lock<std::mutex> lock(mutex_);
     while (!stopping_) {
@@ -128,7 +97,7 @@ class GamepadRumble {
         if (!entry.active)
           continue;
         if (entry.until <= Clock::now()) {
-          Stop(entry.device);
+          entry.device.Vibrate(0, 0);
           entry.active = false;
         } else if (entry.until < next) {
           next = entry.until;
@@ -140,11 +109,10 @@ class GamepadRumble {
         changed_.wait_until(lock, next);
     }
   }
-  IGameInput* input_ = nullptr;
-  GameInputCallbackToken token_{};
+
   std::mutex mutex_;
   std::condition_variable changed_;
   std::map<std::string, Entry> devices_;
-  std::thread worker_;
   bool stopping_ = false;
+  std::thread worker_;  // last: started once the members above exist
 };
