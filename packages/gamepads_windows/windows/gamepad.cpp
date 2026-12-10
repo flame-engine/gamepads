@@ -1,5 +1,6 @@
 #include "gamepad.h"
 
+#include <winrt/Windows.Devices.Haptics.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Gaming.Input.h>
@@ -117,12 +118,31 @@ struct Vibrator {
   }
 };
 
+// Whether Windows reports a rumble motor on the controller. An Xbox controller
+// lists 2 over Bluetooth and 4 over USB (with the trigger motors).
+bool has_rumble_motor(const RawGameController& raw) {
+  // HID haptics waveform "Rumble": KnownSimpleHapticsControllerWaveforms only
+  // names it in recent Windows SDKs.
+  constexpr uint16_t rumble = 0x1005;
+  try {
+    for (const auto& haptics : raw.SimpleHapticsControllers()) {
+      for (const auto& feedback : haptics.SupportedFeedback()) {
+        if (feedback.Waveform() == rumble)
+          return true;
+      }
+    }
+  } catch (const winrt::hresult_error&) {
+  }
+  return false;
+}
+
 }  // namespace
 
 struct Gamepads::State {
   struct Pad {
     GamepadData data;
     Gamepad gamepad{nullptr};
+    RawGameController raw{nullptr};
     GamepadReading previous{};
   };
   std::vector<Pad> pads;  // input thread only
@@ -230,7 +250,8 @@ void Gamepads::rescan() {
       found.push_back({{winrt::to_string(raw.NonRoamableId()),
                         winrt::to_string(raw.DisplayName()),
                         raw.HardwareVendorId(), raw.HardwareProductId()},
-                       gamepad});
+                       gamepad,
+                       raw});
     }
   } catch (const winrt::hresult_error& e) {
     std::cerr << "Gamepads: cannot list controllers: "
@@ -258,7 +279,8 @@ void Gamepads::rescan() {
       },
       [this](const State::Pad& pad) {
         const GamepadData& data = pad.data;
-        state_->rumble->Add(data.id, Vibrator{pad.gamepad});
+        if (has_rumble_motor(pad.raw))
+          state_->rumble->Add(data.id, Vibrator{pad.gamepad});
         {
           std::lock_guard<std::mutex> lock(mutex_);
           gamepads_.push_back(data);

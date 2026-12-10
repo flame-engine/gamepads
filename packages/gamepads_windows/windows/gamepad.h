@@ -47,8 +47,7 @@ class Gamepads {
 
   std::vector<GamepadData> get_gamepads();
 
-  // True for every connected gamepad: Windows.Gaming.Input cannot tell
-  // whether one has motors.
+  // False for a gamepad with no rumble motor: rumble requests are refused.
   bool has_rumble(const std::string& id);
   bool set_rumble(const std::string& id,
                   double low,

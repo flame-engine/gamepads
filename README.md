@@ -385,9 +385,8 @@ asynchronously after a request was accepted.
 | Linux       | FF_RUMBLE on the joystick's sibling evdev node       |
 | Web         | GamepadHapticActuator dual-rumble                    |
 
-On Windows, `hasRumble` is true for every connected gamepad: Windows.Gaming.Input
-has no way to tell whether a gamepad has motors, and vibrating one without them
-does nothing. Apple uses controller actuators. Android supports separate motors on
+On Windows, `hasRumble` is true when the controller reports a rumble motor
+(`RawGameController.SimpleHapticsControllers`). Apple uses controller actuators. Android supports separate motors on
 some Android 12+ devices and combines strength otherwise; older APIs may provide
 only on/off vibration. Linux requires write access to the event device. Web needs
 browser/device support and foreground access; long effects are split into
