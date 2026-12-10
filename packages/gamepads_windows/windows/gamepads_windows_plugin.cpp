@@ -192,7 +192,6 @@ void GamepadsWindowsPlugin::emit_gamepad_event(const GamepadData& gamepad,
         flutter::EncodableValue(gamepad.vendor_id);
     map[flutter::EncodableValue("productId")] =
         flutter::EncodableValue(gamepad.product_id);
-    // Built here, on the input thread, and sent from the platform thread.
     post_to_platform_thread([map = std::move(map)]() {
       if (auto c = channel.get()) {
         c->InvokeMethod("onGamepadEvent",

@@ -9,6 +9,7 @@
 #include <iostream>
 #include <list>
 
+#include "pad_list.h"
 #include "rumble.h"
 
 using winrt::Windows::Foundation::IInspectable;
@@ -17,7 +18,7 @@ using winrt::Windows::Gaming::Input::GamepadReading;
 using winrt::Windows::Gaming::Input::GamepadVibration;
 using winrt::Windows::Gaming::Input::RawGameController;
 
-Gamepads gamepads;
+Gamepads& gamepads = *new Gamepads();
 
 namespace {
 
@@ -103,7 +104,6 @@ std::list<Event> diff_states(const GamepadReading& old,
   return events;
 }
 
-// Rumble handle for RumbleScheduler.
 struct Vibrator {
   Gamepad gamepad{nullptr};
   void Vibrate(double low, double high) {
@@ -113,7 +113,6 @@ struct Vibrator {
       vibration.RightMotor = high;
       gamepad.Vibration(vibration);
     } catch (...) {
-      // Disconnected meanwhile.
     }
   }
 };
@@ -132,14 +131,6 @@ struct Gamepads::State {
 };
 
 Gamepads::Gamepads() : state_(std::make_unique<State>()) {}
-
-Gamepads::~Gamepads() {
-  // stop() is called by the plugin; never join from a static destructor.
-  if (thread_.joinable()) {
-    stopping_ = true;
-    thread_.detach();
-  }
-}
 
 void Gamepads::init() {
   if (thread_.joinable())
@@ -247,53 +238,36 @@ void Gamepads::rescan() {
     return;
   }
 
-  auto& pads = state_->pads;
-  const auto has = [](const std::vector<State::Pad>& list,
-                      const std::string& id) {
-    for (const auto& pad : list) {
-      if (pad.data.id == id)
-        return true;
-    }
-    return false;
-  };
-
-  for (auto it = pads.begin(); it != pads.end();) {
-    if (has(found, it->data.id)) {
-      ++it;
-      continue;
-    }
-    const GamepadData data = it->data;
-    state_->rumble->Remove(data.id);
-    it = pads.erase(it);
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      for (auto g = gamepads_.begin(); g != gamepads_.end(); ++g) {
-        if (g->id == data.id) {
-          gamepads_.erase(g);
-          break;
+  UpdatePads(
+      state_->pads, std::move(found),
+      [this](const State::Pad& pad) {
+        const GamepadData& data = pad.data;
+        state_->rumble->Remove(data.id);
+        {
+          std::lock_guard<std::mutex> lock(mutex_);
+          for (auto g = gamepads_.begin(); g != gamepads_.end(); ++g) {
+            if (g->id == data.id) {
+              gamepads_.erase(g);
+              break;
+            }
+          }
         }
-      }
-    }
-    std::cout << "Gamepad disconnected: " << data.id << std::endl;
-    if (connection_emitter.has_value())
-      (*connection_emitter)(data.id, data.name, false);
-  }
-
-  for (auto& pad : found) {
-    if (has(pads, pad.data.id))
-      continue;
-    const GamepadData data = pad.data;
-    state_->rumble->Add(data.id, Vibrator{pad.gamepad});
-    pads.push_back(std::move(pad));
-    {
-      std::lock_guard<std::mutex> lock(mutex_);
-      gamepads_.push_back(data);
-    }
-    std::cout << "Gamepad connected: " << data.id << " : " << data.name
-              << std::endl;
-    if (connection_emitter.has_value())
-      (*connection_emitter)(data.id, data.name, true);
-  }
+        std::cout << "Gamepad disconnected: " << data.id << std::endl;
+        if (connection_emitter.has_value())
+          (*connection_emitter)(data.id, data.name, false);
+      },
+      [this](const State::Pad& pad) {
+        const GamepadData& data = pad.data;
+        state_->rumble->Add(data.id, Vibrator{pad.gamepad});
+        {
+          std::lock_guard<std::mutex> lock(mutex_);
+          gamepads_.push_back(data);
+        }
+        std::cout << "Gamepad connected: " << data.id << " : " << data.name
+                  << std::endl;
+        if (connection_emitter.has_value())
+          (*connection_emitter)(data.id, data.name, true);
+      });
 }
 
 void Gamepads::poll() {

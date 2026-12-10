@@ -18,8 +18,7 @@ list(APPEND PLUGIN_SOURCES
   "gamepads_windows_plugin.h"
   "gamepad.cpp"
   "gamepad.h"
-  "utils.cpp"
-  "utils.h"
+  "pad_list.h"
 )
 
 # Define the plugin library target. Its name must not be changed (see comment

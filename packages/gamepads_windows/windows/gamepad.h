@@ -32,7 +32,6 @@ struct Event {
 class Gamepads {
  public:
   Gamepads();
-  ~Gamepads();
 
   std::optional<
       std::function<void(const GamepadData& gamepad, const Event& event)>>
@@ -41,13 +40,15 @@ class Gamepads {
       void(const std::string& id, const std::string& name, bool connected)>>
       connection_emitter;
 
-  // Starts the input thread. Set the emitters first.
+  // Set the emitters first.
   void init();
   // Stops the input thread: no emitter is called once this returns.
   void stop();
 
   std::vector<GamepadData> get_gamepads();
 
+  // True for every connected gamepad: Windows.Gaming.Input cannot tell
+  // whether one has motors.
   bool has_rumble(const std::string& id);
   bool set_rumble(const std::string& id,
                   double low,
@@ -55,7 +56,7 @@ class Gamepads {
                   int milliseconds);
 
  private:
-  struct State;  // Windows.Gaming.Input objects, private to gamepad.cpp
+  struct State;
 
   void run();
   void rescan();
@@ -69,4 +70,7 @@ class Gamepads {
   std::thread thread_;
 };
 
-extern Gamepads gamepads;
+// Never destroyed: the plugin calls stop(), and if it does not, the input
+// thread and the rumble worker must not be torn down by a static destructor,
+// which runs under the loader lock.
+extern Gamepads& gamepads;

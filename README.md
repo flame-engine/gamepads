@@ -213,13 +213,15 @@ platform-defined key codes (e.g. `KEYCODE_BUTTON_A`,
 Buttons and axes are reported as numeric indices (`button 0`,
 `analog 0`).
 
-**Windows** — Uses
+**Windows**: Uses
 [Windows.Gaming.Input](https://learn.microsoft.com/en-us/uwp/api/windows.gaming.input.gamepad),
 part of Windows 10 and later, which provides consistent named keys
-(e.g. `a`, `leftThumbstickX`) for every controller Windows exposes as a
+(for example `a`, `leftThumbstickX`) for every controller Windows exposes as a
 standard (Xbox layout) gamepad. To compile for windows you need Windows SDK which
 gets installed when you setup [Windows target for Flutter](https://docs.flutter.dev/platform-integration/windows/setup).
 End users do not need Windows SDK nor any redistributable.
+Windows only delivers gamepad input while the app's window has focus: in the
+background, buttons read as released and axes as centered.
 
 **Linux** — Uses raw numeric joystick indices that vary by
 controller hardware. The normalizer uses a bundled copy of
@@ -383,8 +385,9 @@ asynchronously after a request was accepted.
 | Linux       | FF_RUMBLE on the joystick's sibling evdev node       |
 | Web         | GamepadHapticActuator dual-rumble                    |
 
-Windows depends on the installed runtime and device support, with no new runtime
-dependency. Apple uses controller actuators. Android supports separate motors on
+On Windows, `hasRumble` is true for every connected gamepad: Windows.Gaming.Input
+has no way to tell whether a gamepad has motors, and vibrating one without them
+does nothing. Apple uses controller actuators. Android supports separate motors on
 some Android 12+ devices and combines strength otherwise; older APIs may provide
 only on/off vibration. Linux requires write access to the event device. Web needs
 browser/device support and foreground access; long effects are split into

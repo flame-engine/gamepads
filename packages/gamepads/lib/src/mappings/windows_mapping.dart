@@ -5,8 +5,8 @@ import 'package:gamepads/src/mappings/platform_mapping.dart';
 /// Mapping for Windows gamepad events.
 ///
 /// The Windows backend (Windows.Gaming.Input) sends named strings for all
-/// controllers (e.g. "a", "b", "leftThumbstickX"), so a single default mapping
-/// works for every controller. No VID/PID lookup is needed.
+/// controllers (for example "a", "b", "leftThumbstickX"), so a single default
+/// mapping works for every controller. No VID/PID lookup is needed.
 ///
 /// Button keys: "a", "b", "x", "y", "leftShoulder", "rightShoulder",
 /// "view", "menu", "leftThumbstick", "rightThumbstick",
