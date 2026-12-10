@@ -386,11 +386,11 @@ asynchronously after a request was accepted.
 | Web         | GamepadHapticActuator dual-rumble                    |
 
 On Windows, `hasRumble` is true when the controller reports a rumble motor
-(`RawGameController.SimpleHapticsControllers`). Apple uses controller actuators. Android supports separate motors on
-some Android 12+ devices and combines strength otherwise; older APIs may provide
-only on/off vibration. Linux requires write access to the event device. Web needs
-browser/device support and foreground access; long effects are split into
-segments of at most five seconds.
+(`RawGameController.SimpleHapticsControllers`). Apple uses controller actuators.
+Android supports separate motors on some Android 12+ devices and combines
+strength otherwise; older APIs may provide only on/off vibration. Linux requires
+write access to the event device. Web needs browser/device support and
+foreground access; long effects are split into segments of at most five seconds.
 
 The example includes per-controller test and stop buttons. This API covers
 ordinary dual-motor rumble, not adaptive triggers or arbitrary force feedback.
