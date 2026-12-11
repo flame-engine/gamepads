@@ -213,12 +213,15 @@ platform-defined key codes (e.g. `KEYCODE_BUTTON_A`,
 Buttons and axes are reported as numeric indices (`button 0`,
 `analog 0`).
 
-**Windows** — Uses the
-[GameInput API](https://learn.microsoft.com/en-us/gaming/gdk/docs/reference/input/gameinput/gameinput_members)
-v0 which provides consistent named keys (e.g. `a`, `leftThumbstickX`)
-for all controllers. To compile for windows you need Windows SDK which
+**Windows**: Uses
+[Windows.Gaming.Input](https://learn.microsoft.com/en-us/uwp/api/windows.gaming.input.gamepad),
+part of Windows 10 and later, which provides consistent named keys
+(for example `a`, `leftThumbstickX`) for every controller Windows exposes as a
+standard (Xbox layout) gamepad. To compile for windows you need Windows SDK which
 gets installed when you setup [Windows target for Flutter](https://docs.flutter.dev/platform-integration/windows/setup).
-End users do not need Windows SDK.
+End users do not need Windows SDK nor any redistributable.
+Windows only delivers gamepad input while the app's window has focus: in the
+background, buttons read as released and axes as centered.
 
 **Linux** — Uses raw numeric joystick indices that vary by
 controller hardware. The normalizer uses a bundled copy of
@@ -292,17 +295,16 @@ class MainActivity: FlutterActivity(), GamepadsCompatibleActivity {
 
 ## Windows troubleshooting
 
-If you get a compilation error due to missing "GameInput.h" it
-is because it doesn't find your [Windows SDK](https://learn.microsoft.com/en-us/windows/apps/windows-sdk/)
+If you get a compilation error due to missing "winrt/Windows.Gaming.Input.h"
+it is because it doesn't find your [Windows SDK](https://learn.microsoft.com/en-us/windows/apps/windows-sdk/)
 installation.
 
 Make sure you have setup [Windows target for Flutter](https://docs.flutter.dev/platform-integration/windows/setup).
 It is specifically the step to setup C++ for desktop development
 that installs Windows SDK.
 
-Neither package users (developers) nor end users needs GameInput
-redistributable. This is because gamepads uses GameInput API v0
-which is statically linked.
+Neither package users (developers) nor end users need a GameInput
+redistributable: Windows.Gaming.Input ships with Windows.
 
 
 ## Bridge packages
@@ -377,18 +379,18 @@ asynchronously after a request was accepted.
 
 | Platform    | Backend                                              |
 | ----------- | ---------------------------------------------------- |
-| Windows     | GameInput device capabilities and SetRumbleState     |
+| Windows     | Windows.Gaming.Input Gamepad.Vibration               |
 | macOS / iOS | GameController and Core Haptics (macOS 11 / iOS 14+) |
 | Android     | InputDevice vibrator(s)                              |
 | Linux       | FF_RUMBLE on the joystick's sibling evdev node       |
 | Web         | GamepadHapticActuator dual-rumble                    |
 
-Windows depends on the installed runtime and device support, with no new runtime
-dependency. Apple uses controller actuators. Android supports separate motors on
-some Android 12+ devices and combines strength otherwise; older APIs may provide
-only on/off vibration. Linux requires write access to the event device. Web needs
-browser/device support and foreground access; long effects are split into
-segments of at most five seconds.
+On Windows, `hasRumble` is true when the controller reports a rumble motor
+(`RawGameController.SimpleHapticsControllers`). Apple uses controller actuators.
+Android supports separate motors on some Android 12+ devices and combines
+strength otherwise; older APIs may provide only on/off vibration. Linux requires
+write access to the event device. Web needs browser/device support and
+foreground access; long effects are split into segments of at most five seconds.
 
 The example includes per-controller test and stop buttons. This API covers
 ordinary dual-motor rumble, not adaptive triggers or arbitrary force feedback.

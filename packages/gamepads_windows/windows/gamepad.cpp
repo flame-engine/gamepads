@@ -1,268 +1,310 @@
-#include <algorithm>
-#include <ppl.h>
-#include <vector>
-#include <concrt.h>
-#include <winerror.h>
-
 #include "gamepad.h"
-#include "utils.h"
-#include <GameInput.h>
-#include <iomanip>
-#include <sstream>
-#pragma comment(lib, "GameInput.lib")
 
-Gamepads gamepads;
+#include <winrt/Windows.Devices.Haptics.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Gaming.Input.h>
 
-static IGameInput* g_gameInput = nullptr;
-static IGameInputDevice* g_gamepad = nullptr;
+#include <chrono>
+#include <ctime>
+#include <iostream>
+#include <list>
 
+#include "pad_list.h"
+#include "rumble.h"
+
+using winrt::Windows::Foundation::IInspectable;
+using winrt::Windows::Gaming::Input::Gamepad;
+using winrt::Windows::Gaming::Input::GamepadReading;
+using winrt::Windows::Gaming::Input::GamepadVibration;
+using winrt::Windows::Gaming::Input::RawGameController;
+
+Gamepads& gamepads = *new Gamepads();
+
+namespace {
+
+// Bits of GamepadButtons, the same as GameInputGamepadButtons: the key names
+// are those of the previous GameInput backend.
 std::string get_button_name(uint32_t button) {
   switch (button) {
-    case GameInputGamepadMenu:
+    case 0x0001:
       return "menu";
-    case GameInputGamepadView:
+    case 0x0002:
       return "view";
-    case GameInputGamepadA:
+    case 0x0004:
       return "a";
-    case GameInputGamepadB:
+    case 0x0008:
       return "b";
-    case GameInputGamepadX:
+    case 0x0010:
       return "x";
-    case GameInputGamepadY:
+    case 0x0020:
       return "y";
-    case GameInputGamepadDPadUp:
+    case 0x0040:
       return "dpadUp";
-    case GameInputGamepadDPadDown:
+    case 0x0080:
       return "dpadDown";
-    case GameInputGamepadDPadLeft:
+    case 0x0100:
       return "dpadLeft";
-    case GameInputGamepadDPadRight:
+    case 0x0200:
       return "dpadRight";
-    case GameInputGamepadLeftShoulder:
+    case 0x0400:
       return "leftShoulder";
-    case GameInputGamepadRightShoulder:
+    case 0x0800:
       return "rightShoulder";
-    case GameInputGamepadLeftThumbstick:
+    case 0x1000:
       return "leftThumbstick";
-    case GameInputGamepadRightThumbstick:
+    case 0x2000:
       return "rightThumbstick";
   }
   return "button-" + std::to_string(button);
 }
 
-std::string AppLocalDeviceIdToString(const APP_LOCAL_DEVICE_ID& id) {
-  std::ostringstream oss;
-  oss << std::hex << std::setfill('0');
-  for (size_t i = 0; i < APP_LOCAL_DEVICE_ID_SIZE; ++i) {
-    oss << std::setw(2) << static_cast<int>(id.value[i]);
-  }
-  return oss.str();
+uint32_t buttons_of(const GamepadReading& reading) {
+  return static_cast<uint32_t>(reading.Buttons);
 }
 
-std::list<Event> diff_states(const GameInputGamepadState& old,
-                             const GameInputGamepadState& current) {
-  std::time_t now = std::time(nullptr);
-  int time = static_cast<int>(now);
+std::list<Event> diff_states(const GamepadReading& old,
+                             const GamepadReading& current) {
+  const int time = static_cast<int>(std::time(nullptr));
 
   std::list<Event> events;
-  if (old.leftThumbstickX != current.leftThumbstickX) {
+  if (old.LeftThumbstickX != current.LeftThumbstickX) {
     events.push_back(
-        {time, "analog", "leftThumbstickX", current.leftThumbstickX});
+        {time, "analog", "leftThumbstickX", current.LeftThumbstickX});
   }
-  if (old.leftThumbstickY != current.leftThumbstickY) {
+  if (old.LeftThumbstickY != current.LeftThumbstickY) {
     events.push_back(
-        {time, "analog", "leftThumbstickY", current.leftThumbstickY});
+        {time, "analog", "leftThumbstickY", current.LeftThumbstickY});
   }
-  if (old.rightThumbstickX != current.rightThumbstickX) {
+  if (old.RightThumbstickX != current.RightThumbstickX) {
     events.push_back(
-        {time, "analog", "rightThumbstickX", current.rightThumbstickX});
+        {time, "analog", "rightThumbstickX", current.RightThumbstickX});
   }
-  if (old.rightThumbstickY != current.rightThumbstickY) {
+  if (old.RightThumbstickY != current.RightThumbstickY) {
     events.push_back(
-        {time, "analog", "rightThumbstickY", current.rightThumbstickY});
+        {time, "analog", "rightThumbstickY", current.RightThumbstickY});
   }
-  if (old.leftTrigger != current.leftTrigger) {
-    events.push_back({time, "analog", "leftTrigger", current.leftTrigger});
+  if (old.LeftTrigger != current.LeftTrigger) {
+    events.push_back({time, "analog", "leftTrigger", current.LeftTrigger});
   }
-  if (old.rightTrigger != current.rightTrigger) {
-    events.push_back({time, "analog", "rightTrigger", current.rightTrigger});
+  if (old.RightTrigger != current.RightTrigger) {
+    events.push_back({time, "analog", "rightTrigger", current.RightTrigger});
   }
-  if (old.buttons != current.buttons) {
-    // While GameInputDeviceInfo.controllerButtonCount often gives 14,
-    // if you install GameInput v3 redistributable, the reported
-    // button count drops to zero. Button input is still reported.
+  const uint32_t old_buttons = buttons_of(old);
+  const uint32_t buttons = buttons_of(current);
+  if (old_buttons != buttons) {
+    // The 14 standard buttons; paddles are not reported.
     for (uint32_t i = 0; i < 14; ++i) {
-      bool was_pressed = old.buttons & (1 << i);
-      bool is_pressed = current.buttons & (1 << i);
-      if (was_pressed != is_pressed) {
-        double value = is_pressed ? 1.0 : 0.0;
-        auto key = get_button_name(1 << i);
-        events.push_back({time, "button", key, value});
+      const uint32_t bit = 1u << i;
+      if ((old_buttons & bit) != (buttons & bit)) {
+        events.push_back(
+            {time, "button", get_button_name(bit), buttons & bit ? 1.0 : 0.0});
       }
     }
   }
   return events;
 }
 
-bool are_states_different(const GameInputGamepadState& a,
-                          const GameInputGamepadState& b) {
-  return a.leftThumbstickX != b.leftThumbstickX ||
-         a.leftThumbstickY != b.leftThumbstickY ||
-         a.leftTrigger != b.leftTrigger ||
-         a.rightThumbstickX != b.rightThumbstickX ||
-         a.rightThumbstickY != b.rightThumbstickY ||
-         a.rightTrigger != b.rightTrigger || a.buttons != b.buttons;
-}
-
-void Gamepads::init() {
-  GameInputCreate(&g_gameInput);
-
-  if (g_gameInput != nullptr) {
-    // Register listener for gamepad events
-    if (g_gameInput != nullptr) {
-      g_gameInput->RegisterDeviceCallback(
-          nullptr,  // All devices
-          GameInputKindGamepad, GameInputDeviceConnected,
-          GameInputAsyncEnumeration, static_cast<void*>(this),
-          [](_In_ GameInputCallbackToken callbackToken, _In_ void* context,
-             _In_ IGameInputDevice* device, _In_ uint64_t timestamp,
-             _In_ GameInputDeviceStatus currentStatus,
-             _In_ GameInputDeviceStatus previousStatus) {
-            auto* self = static_cast<Gamepads*>(context);
-            if (currentStatus & GameInputDeviceConnected) {
-              self->on_gamepad_connected(device);
-            } else {
-              self->on_gamepad_disconnected(device);
-            }
-          },
-          &this->deviceCallbackToken);
+struct Vibrator {
+  Gamepad gamepad{nullptr};
+  void Vibrate(double low, double high) {
+    try {
+      GamepadVibration vibration{};
+      vibration.LeftMotor = low;
+      vibration.RightMotor = high;
+      gamepad.Vibration(vibration);
+    } catch (...) {
     }
   }
+};
+
+// Whether Windows reports a rumble motor on the controller. An Xbox controller
+// lists 2 over Bluetooth and 4 over USB (with the trigger motors).
+bool has_rumble_motor(const RawGameController& raw) {
+  // HID haptics waveform "Rumble": KnownSimpleHapticsControllerWaveforms only
+  // names it in recent Windows SDKs.
+  constexpr uint16_t rumble = 0x1005;
+  try {
+    for (const auto& haptics : raw.SimpleHapticsControllers()) {
+      for (const auto& feedback : haptics.SupportedFeedback()) {
+        if (feedback.Waveform() == rumble)
+          return true;
+      }
+    }
+  } catch (const winrt::hresult_error&) {
+  }
+  return false;
+}
+
+}  // namespace
+
+struct Gamepads::State {
+  struct Pad {
+    GamepadData data;
+    Gamepad gamepad{nullptr};
+    RawGameController raw{nullptr};
+    GamepadReading previous{};
+  };
+  std::vector<Pad> pads;  // input thread only
+  // Between init() and stop(); the input thread adds and removes devices.
+  std::unique_ptr<RumbleScheduler<Vibrator>> rumble;
+};
+
+Gamepads::Gamepads() : state_(std::make_unique<State>()) {}
+
+void Gamepads::init() {
+  if (thread_.joinable())
+    return;
+  stopping_ = false;
+  rescan_ = true;
+  state_->rumble = std::make_unique<RumbleScheduler<Vibrator>>();
+  thread_ = std::thread([this] { run(); });
 }
 
 void Gamepads::stop() {
-  if (g_gamepad)
-    g_gamepad->Release();
-  if (g_gameInput) {
-    if (this->deviceCallbackToken)
-      g_gameInput->UnregisterCallback(this->deviceCallbackToken, 5000);
-    g_gameInput->Release();
-  }
+  if (!thread_.joinable())
+    return;
+  stopping_ = true;
+  thread_.join();
+  state_->rumble.reset();
+}
 
-  // Stop/cleanup threads
-  for (auto gp : this->gamepads) {
-    if (!gp->stop_thread) {
-      if (gp->alive) {
-        gp->stop_thread = true;
-      } else {
-        // Cleanup data of threads that exited due to error state.
-        delete gp;
+std::vector<GamepadData> Gamepads::get_gamepads() {
+  std::lock_guard<std::mutex> lock(mutex_);
+  return gamepads_;
+}
+
+bool Gamepads::has_rumble(const std::string& id) {
+  return state_->rumble && state_->rumble->Has(id);
+}
+
+bool Gamepads::set_rumble(const std::string& id,
+                          double low,
+                          double high,
+                          int milliseconds) {
+  return state_->rumble && state_->rumble->Set(id, low, high, milliseconds);
+}
+
+void Gamepads::run() {
+  try {
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+  } catch (const winrt::hresult_error& e) {
+    std::cerr << "Gamepads: COM initialization failed: "
+              << winrt::to_string(e.message()) << std::endl;
+    return;
+  }
+  {
+    // Connection events only trigger a rescan, made on this thread. The list
+    // is also rescanned periodically: right after start-up it may still be
+    // empty, and a gamepad may become available as a Gamepad after its
+    // RawGameController.
+    auto on_change = [this](const IInspectable&, const auto&) {
+      rescan_ = true;
+    };
+    RawGameController::RawGameControllerAdded_revoker raw_added;
+    RawGameController::RawGameControllerRemoved_revoker raw_removed;
+    Gamepad::GamepadAdded_revoker added;
+    Gamepad::GamepadRemoved_revoker removed;
+    try {
+      raw_added = RawGameController::RawGameControllerAdded(winrt::auto_revoke,
+                                                            on_change);
+      raw_removed = RawGameController::RawGameControllerRemoved(
+          winrt::auto_revoke, on_change);
+      added = Gamepad::GamepadAdded(winrt::auto_revoke, on_change);
+      removed = Gamepad::GamepadRemoved(winrt::auto_revoke, on_change);
+    } catch (const winrt::hresult_error& e) {
+      std::cerr << "Gamepads: cannot watch connections: "
+                << winrt::to_string(e.message()) << std::endl;
+    }
+
+    using Clock = std::chrono::steady_clock;
+    auto next_scan = Clock::now();
+    while (!stopping_) {
+      const auto now = Clock::now();
+      if (rescan_.exchange(false) || now >= next_scan) {
+        rescan();
+        next_scan = now + std::chrono::seconds(2);
       }
+      poll();
+      std::this_thread::sleep_for(std::chrono::milliseconds(8));
     }
+
+    // Stopping: no connection event, but no WinRT object outlives the
+    // apartment of this thread.
+    for (const auto& pad : state_->pads)
+      state_->rumble->Remove(pad.data.id);
+    state_->pads.clear();
+    std::lock_guard<std::mutex> lock(mutex_);
+    gamepads_.clear();
   }
-  this->gamepads.clear();
+  winrt::uninit_apartment();
 }
 
-std::list<GamepadData*> Gamepads::get_gamepads() {
-  return this->gamepads;
-}
-
-void Gamepads::on_gamepad_connected(IGameInputDevice* device) {
-  auto info = device->GetDeviceInfo();
-  if (info == nullptr) {
-    std::cerr << "Gamepad connected but failed to read info" << std::endl;
+void Gamepads::rescan() {
+  std::vector<State::Pad> found;
+  try {
+    for (const auto& raw : RawGameController::RawGameControllers()) {
+      const auto gamepad = Gamepad::FromGameController(raw);
+      if (!gamepad)
+        continue;  // not a standard (Xbox layout) gamepad
+      found.push_back({{winrt::to_string(raw.NonRoamableId()),
+                        winrt::to_string(raw.DisplayName()),
+                        raw.HardwareVendorId(), raw.HardwareProductId()},
+                       gamepad,
+                       raw});
+    }
+  } catch (const winrt::hresult_error& e) {
+    std::cerr << "Gamepads: cannot list controllers: "
+              << winrt::to_string(e.message()) << std::endl;
     return;
   }
-  auto gp = new GamepadData();
-  gp->id = AppLocalDeviceIdToString(info->deviceId);
-  gp->name = info->displayName != nullptr && info->displayName->data != nullptr
-                 ? info->displayName->data
-                 : "";
-  gp->num_buttons = info->controllerButtonCount;
-  gp->stop_thread = false;
-  gp->alive = true;
-  gp->vendor_id = static_cast<int>(info->vendorId);
-  gp->product_id = static_cast<int>(info->productId);
-  this->gamepads.push_back(gp);
 
-  std::cout << "Gamepad connected: " << gp->id << " : " << gp->name
-            << std::endl;
-
-  if (connection_emitter.has_value()) {
-    (*connection_emitter)(gp->id, gp->name, true);
-  }
-
-  // The callback does not transfer a reference to the device: keep it alive
-  // for the read thread, which releases it when it exits.
-  device->AddRef();
-  std::thread read_thread(
-      [this, gp, device]() { this->read_gamepad(gp, device); });
-  read_thread.detach();
-}
-
-void Gamepads::on_gamepad_disconnected(IGameInputDevice* device) {
-  auto info = device->GetDeviceInfo();
-  if (info == nullptr) {
-    std::cerr << "Gamepad disconnected but failed to read info" << std::endl;
-    return;
-  }
-  std::string removeId = AppLocalDeviceIdToString(info->deviceId);
-  std::cout << "Gamepad disconnected: " << removeId << std::endl;
-  GamepadData* removeGp = nullptr;
-  std::string removeName;
-  for (auto gp : this->gamepads) {
-    if (gp->id == removeId) {
-      // Copy the name before signalling the thread; once stop_thread is set
-      // the thread may exit and free the gamepad at any moment.
-      removeName = gp->name;
-      gp->stop_thread = true;
-      removeGp = gp;
-      break;
-    }
-  }
-  // Remove the gamepad from list. The thread will free up memory.
-  if (removeGp != nullptr) {
-    this->gamepads.remove(removeGp);
-    if (connection_emitter.has_value()) {
-      (*connection_emitter)(removeId, removeName, false);
-    }
-  }
-}
-
-void Gamepads::read_gamepad(GamepadData* gamepad, IGameInputDevice* device) {
-  GameInputGamepadState previous_state = {
-      GameInputGamepadNone, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-  while (!gamepad->stop_thread && g_gameInput != nullptr) {
-    IGameInputReading* reading = nullptr;
-    GameInputGamepadState state;
-    HRESULT hr =
-        g_gameInput->GetCurrentReading(GameInputKindGamepad, device, &reading);
-    if (SUCCEEDED(hr) && reading != nullptr) {
-      if (reading->GetGamepadState(&state)) {
-        if (are_states_different(previous_state, state)) {
-          auto events = diff_states(previous_state, state);
-          for (auto event : events) {
-            if (event_emitter.has_value()) {
-              (*event_emitter)(gamepad, event);
+  UpdatePads(
+      state_->pads, std::move(found),
+      [this](const State::Pad& pad) {
+        const GamepadData& data = pad.data;
+        state_->rumble->Remove(data.id);
+        {
+          std::lock_guard<std::mutex> lock(mutex_);
+          for (auto g = gamepads_.begin(); g != gamepads_.end(); ++g) {
+            if (g->id == data.id) {
+              gamepads_.erase(g);
+              break;
             }
           }
         }
-        previous_state = state;
-      }
-      reading->Release();
+        std::cout << "Gamepad disconnected: " << data.id << std::endl;
+        if (connection_emitter.has_value())
+          (*connection_emitter)(data.id, data.name, false);
+      },
+      [this](const State::Pad& pad) {
+        const GamepadData& data = pad.data;
+        if (has_rumble_motor(pad.raw))
+          state_->rumble->Add(data.id, Vibrator{pad.gamepad});
+        {
+          std::lock_guard<std::mutex> lock(mutex_);
+          gamepads_.push_back(data);
+        }
+        std::cout << "Gamepad connected: " << data.id << " : " << data.name
+                  << std::endl;
+        if (connection_emitter.has_value())
+          (*connection_emitter)(data.id, data.name, true);
+      });
+}
+
+void Gamepads::poll() {
+  for (auto& pad : state_->pads) {
+    GamepadReading reading{};
+    try {
+      reading = pad.gamepad.GetCurrentReading();
+    } catch (const winrt::hresult_error&) {
+      continue;  // disconnected: the next rescan removes it
     }
-
-    Sleep(8);
-  }
-  device->Release();
-
-  if (gamepad->stop_thread) {
-    std::cout << "Gamepad thread exit (via signal) " << gamepad->id
-              << std::endl;
-    delete gamepad;
-  } else {
-    std::cout << "Gamepad thread exit (due to error state) " << gamepad->id
-              << std::endl;
-    gamepad->alive = false;
+    const auto events = diff_states(pad.previous, reading);
+    pad.previous = reading;
+    if (!event_emitter.has_value())
+      continue;
+    for (const auto& event : events)
+      (*event_emitter)(pad.data, event);
   }
 }
