@@ -1,3 +1,7 @@
+## 0.3.4
+
+ - **FIX**(windows): Read gamepads through Windows.Gaming.Input ([#160](https://github.com/flame-engine/gamepads/issues/160)). ([371a528a](https://github.com/flame-engine/gamepads/commit/371a528a3c97c07d9d6355d0bbc2cecfebeaa3f1))
+
 ## 0.3.3
 
  - **FIX**: Send Windows channel messages from the platform thread ([#154](https://github.com/flame-engine/gamepads/issues/154)). ([7dd283a3](https://github.com/flame-engine/gamepads/commit/7dd283a397ef7872d98203a11bda346b02c8d1b6))

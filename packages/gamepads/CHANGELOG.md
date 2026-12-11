@@ -1,3 +1,7 @@
+## 0.1.16
+
+ - **FIX**(windows): Read gamepads through Windows.Gaming.Input ([#160](https://github.com/flame-engine/gamepads/issues/160)). ([371a528a](https://github.com/flame-engine/gamepads/commit/371a528a3c97c07d9d6355d0bbc2cecfebeaa3f1))
+
 ## 0.1.15
 
  - **FIX**(android): Honor advertised trigger axes and support throttle ([#153](https://github.com/flame-engine/gamepads/issues/153)). ([a76c08fa](https://github.com/flame-engine/gamepads/commit/a76c08fa7a623d4581acc00cfb6b0fb3080a3c3e))
