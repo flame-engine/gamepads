@@ -12,8 +12,8 @@ dependencies:
   collection: ^1.19.1
   flutter:
     sdk: flutter
-  flutter_gamepads: ^0.1.16
-  gamepads: ^0.1.15
+  flutter_gamepads: ^0.1.17
+  gamepads: ^0.1.16
   material_ui: ^1.12.0
 
 dev_dependencies:

@@ -3,6 +3,41 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## 2026-12-11
+
+### Changes
+
+---
+
+Packages with breaking changes:
+
+ - There are no breaking changes in this release.
+
+Packages with other changes:
+
+ - [`gamepads` - `v0.1.16`](#gamepads---v0116)
+ - [`gamepads_windows` - `v0.3.4`](#gamepads_windows---v034)
+ - [`flutter_gamepads` - `v0.1.17`](#flutter_gamepads---v0117)
+ - [`gamepads_test` - `v0.1.5`](#gamepads_test---v015)
+
+Packages with dependency updates only:
+
+> Packages listed below depend on other packages in this workspace that have had changes. Their versions have been incremented to bump the minimum dependency versions of the packages they depend upon in this project.
+
+ - `flutter_gamepads` - `v0.1.17`
+ - `gamepads_test` - `v0.1.5`
+
+---
+
+#### `gamepads` - `v0.1.16`
+
+ - **FIX**(windows): Read gamepads through Windows.Gaming.Input ([#160](https://github.com/flame-engine/gamepads/issues/160)). ([371a528a](https://github.com/flame-engine/gamepads/commit/371a528a3c97c07d9d6355d0bbc2cecfebeaa3f1))
+
+#### `gamepads_windows` - `v0.3.4`
+
+ - **FIX**(windows): Read gamepads through Windows.Gaming.Input ([#160](https://github.com/flame-engine/gamepads/issues/160)). ([371a528a](https://github.com/flame-engine/gamepads/commit/371a528a3c97c07d9d6355d0bbc2cecfebeaa3f1))
+
+
 ## 2026-11-07
 
 ### Changes
